@@ -1,16 +1,13 @@
+
 import { one, many, query } from './db.js';
 import { sessionUser, isStaff, verifyCsrf, cookie, parseCookies, issueSession, newToken } from './security.js';
 import { registerUser, loginUser } from './auth.js';
 import { balance, history, activeHandles, renameUser, equipHandle, RENAME_COST } from './economy.js';
 import { startAuth, handleCallback } from './oauth.js';
+import { render } from './html.js';
 import { pageHome, pageDiscover, pageProfile, pageLogin, pageSignup, pageSettings, pageAdmin } from './views/pages.js';
 
-export async function route(req, res) {
-  const url = new URL(req.url, process.env.PUBLIC_URL);
-  const p = url.pathname;
-  const user = await sessionUser(req);
-  const sid = parseCookies(req).romori_sid || (await issueSid(res));
-  async function issueSid(res) {
+async function issueSid(res) {
   const sid = newToken();
   const prev = res.getHeader('Set-Cookie');
   const jar = cookie('romori_sid', sid, { maxAge: 60 * 60 * 24 });
@@ -18,10 +15,16 @@ export async function route(req, res) {
   return sid;
 }
 
-  if (p === '/') return send(res, 200, pageHome(user, sid));
-  if (p === '/discover') return send(res, 200, pageDiscover(user, sid, await many('SELECT * FROM places WHERE is_public = true ORDER BY visits DESC LIMIT 24')));
-  if (p === '/login') return send(res, 200, pageLogin(user, sid));
-  if (p === '/signup') return send(res, 200, pageSignup(user, sid, url.searchParams.get('p')));
+export async function route(req, res) {
+  const url = new URL(req.url, process.env.PUBLIC_URL);
+  const p = url.pathname;
+  const user = await sessionUser(req);
+  const sid = parseCookies(req).romori_sid || (await issueSid(res));
+
+  if (p === '/') return serve(res, pageHome(user, sid));
+  if (p === '/discover') return serve(res, pageDiscover(user, sid, await many('SELECT * FROM places WHERE is_public = true ORDER BY visits DESC LIMIT 24')));
+  if (p === '/login') return serve(res, pageLogin(user, sid));
+  if (p === '/signup') return serve(res, pageSignup(user, sid, url.searchParams.get('p')));
   if (p === '/auth/discord') return startAuth(res);
   if (p === '/auth/discord/callback') {
     const out = await handleCallback(req, res);
@@ -34,13 +37,13 @@ export async function route(req, res) {
     const handle = decodeURIComponent(p.slice(3));
     const them = await one('SELECT * FROM users WHERE username = $1', [handle]);
     if (!them) return send(res, 404, pageProfile(user, sid, null));
-    return send(res, 200, pageProfile(user, sid, them, await history(them.id, 10)));
+    return serve(res, pageProfile(user, sid, them, await history(them.id, 10)));
   }
 
   if (p === '/home' || p === '/settings') {
     if (!user) return redirect(res, '/login');
     if (p === '/settings') {
-      return send(res, 200, pageSettings(user, sid, {
+      return serve(res, pageSettings(user, sid, {
         bal: await balance(user.id), hist: await history(user.id), handles: await activeHandles(user.id),
       }));
     }
@@ -51,12 +54,12 @@ export async function route(req, res) {
     if (!isStaff(user)) return send(res, user ? 403 : 401, pageAdmin(user, sid, null));
     const users = await many('SELECT id, username, display_name, role, banned, created_at FROM users ORDER BY id LIMIT 200');
     const logs = await many('SELECT * FROM audit_log ORDER BY id DESC LIMIT 50');
-    return send(res, 200, pageAdmin(user, sid, { users, logs }));
+    return serve(res, pageAdmin(user, sid, { users, logs }));
   }
 
   if (req.method === 'POST') return handlePost(req, res, url, user, sid);
 
-  return send(res, 404, pageHome(user, sid));
+  return serve(res, pageHome(user, sid));
 }
 
 async function handlePost(req, res, url, user, sid) {
@@ -114,6 +117,11 @@ async function handlePost(req, res, url, user, sid) {
 function send(res, code, body) {
   res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8' });
   res.end(body);
+}
+
+function serve(res, node) {
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+  res.end(render(node));
 }
 
 function redirect(res, to) {
