@@ -4,7 +4,6 @@ import { sessionUser, isStaff, verifyCsrf, cookie, parseCookies, issueSession, n
 import { registerUser, loginUser } from './auth.js';
 import { balance, history, activeHandles, renameUser, equipHandle, RENAME_COST } from './economy.js';
 import { startAuth, handleCallback } from './oauth.js';
-import { render } from './html.js';
 import { pageHome, pageDiscover, pageProfile, pageLogin, pageSignup, pageSettings, pageAdmin } from './views/pages.js';
 
 async function issueSid(res) {
