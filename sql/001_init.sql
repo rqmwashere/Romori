@@ -1,0 +1,86 @@
+CREATE EXTENSION IF NOT EXISTS citext;
+
+CREATE TABLE IF NOT EXISTS users (
+  id BIGSERIAL PRIMARY KEY,
+  username CITEXT UNIQUE NOT NULL,
+  display_name TEXT,
+  password_hash TEXT NOT NULL,
+  discord_id TEXT UNIQUE,
+  avatar_url TEXT,
+  role TEXT NOT NULL DEFAULT 'user',
+  morbux BIGINT NOT NULL DEFAULT 0,
+  banned BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS username_history (
+  id BIGSERIAL PRIMARY KEY,
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  handle CITEXT NOT NULL,
+  active BOOLEAN NOT NULL DEFAULT false,
+  acquired_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_handle ON username_history(user_id) WHERE active;
+CREATE UNIQUE INDEX IF NOT EXISTS handle_globally_unique ON username_history(handle) WHERE active;
+
+CREATE TABLE IF NOT EXISTS morbux_ledger (
+  id BIGSERIAL PRIMARY KEY,
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  delta BIGINT NOT NULL CHECK (delta <> 0),
+  reason TEXT NOT NULL,
+  ref_id TEXT UNIQUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id BIGSERIAL PRIMARY KEY,
+  token TEXT UNIQUE NOT NULL,
+  user_id BIGINT REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS pending_oauth (
+  id BIGSERIAL PRIMARY KEY,
+  state TEXT UNIQUE NOT NULL,
+  discord_id TEXT NOT NULL,
+  discord_name TEXT,
+  avatar_url TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS staff_codes (
+  id BIGSERIAL PRIMARY KEY,
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code TEXT NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+  id BIGSERIAL PRIMARY KEY,
+  actor_id BIGINT REFERENCES users(id),
+  action TEXT NOT NULL,
+  target TEXT,
+  detail TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS places (
+  id BIGSERIAL PRIMARY KEY,
+  owner_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  description TEXT,
+  thumb TEXT,
+  is_public BOOLEAN NOT NULL DEFAULT true,
+  visits BIGINT NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS catalog (
+  id BIGSERIAL PRIMARY KEY,
+  item_id TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  price BIGINT NOT NULL DEFAULT 0,
+  thumb TEXT
+);
