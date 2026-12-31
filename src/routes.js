@@ -1,5 +1,5 @@
 import { one, many, query } from './db.js';
-import { sessionUser, isStaff, verifyCsrf, cookie, parseCookies, issueSession } from './security.js';
+import { sessionUser, isStaff, verifyCsrf, cookie, parseCookies, issueSession, newToken } from './security.js';
 import { registerUser, loginUser } from './auth.js';
 import { balance, history, activeHandles, renameUser, equipHandle, RENAME_COST } from './economy.js';
 import { startAuth, handleCallback } from './oauth.js';
@@ -10,6 +10,13 @@ export async function route(req, res) {
   const p = url.pathname;
   const user = await sessionUser(req);
   const sid = parseCookies(req).romori_sid || (await issueSid(res));
+  async function issueSid(res) {
+  const sid = newToken();
+  const prev = res.getHeader('Set-Cookie');
+  const jar = cookie('romori_sid', sid, { maxAge: 60 * 60 * 24 });
+  res.setHeader('Set-Cookie', prev ? [].concat(prev, jar) : jar);
+  return sid;
+}
 
   if (p === '/') return send(res, 200, pageHome(user, sid));
   if (p === '/discover') return send(res, 200, pageDiscover(user, sid, await many('SELECT * FROM places WHERE is_public = true ORDER BY visits DESC LIMIT 24')));
